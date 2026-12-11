@@ -1,0 +1,16 @@
+effect M { op n() -> i32; }
+
+deep handler H for M {
+    let a: String
+    let b: String
+    return(x) { x }
+    op n() { resume(b.len() as i32) }
+}
+
+fn body() -> i32 / {M} { perform M.n() }
+
+fn main() -> i32 {
+    let r: i32 = with H { a: String.from("xyz"), b: String.from("qq") } handle { body() };
+    println_int(r);   // expected 2
+    0
+}
