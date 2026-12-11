@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    print_str("A=");
+    println_bool(true);
+    print_str("B=");
+    println_i64(7);
+    print_str("C=");
+    println_int(8);
+    println_str("D");
+    0
+}

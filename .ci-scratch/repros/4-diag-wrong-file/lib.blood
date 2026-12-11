@@ -1,0 +1,16 @@
+module lib;
+
+pub struct Ctx { pub n: i32 }
+
+pub effect E { op e() -> i32; }
+
+fn takes_shared(c: &Ctx) -> i32 { c.n }
+
+pub deep handler H for E {
+    let ctx: *mut Ctx
+    return(x) { x }
+    op e() {
+        let c: &mut Ctx = @unsafe { &mut *ctx };
+        resume(takes_shared(c))
+    }
+}

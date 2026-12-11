@@ -1,0 +1,22 @@
+effect M { op get_len() -> i32; op get_k() -> i32; }
+
+deep handler H for M {
+    let v: Vec<String>
+    let k: i32
+    return(x) { x }
+    op get_len() { resume(v.len() as i32) }
+    op get_k() { resume(k) }
+}
+
+fn body() -> i32 / {M} {
+    println_int(perform M.get_len());   // expected 2
+    println_int(perform M.get_k());     // expected 5
+    0
+}
+
+fn main() -> i32 {
+    let mut s: Vec<String> = Vec.new();
+    s.push(String.from("a"));
+    s.push(String.from("b"));
+    with H { v: s, k: 5 } handle { body() }
+}

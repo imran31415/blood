@@ -1,0 +1,15 @@
+mod lib;
+use lib.E;
+
+deep handler H for lib.E {
+    return(x) { x }
+    op ping() { resume(1) }
+}
+
+fn body() -> i32 / {E} { perform lib.E.ping() }
+
+fn main() -> i32 {
+    let r: i32 = with H {} handle { body() };
+    println_int(r);
+    0
+}
