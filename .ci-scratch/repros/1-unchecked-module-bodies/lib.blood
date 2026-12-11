@@ -1,0 +1,6 @@
+module lib;
+
+pub fn g() -> i32 {
+    let x: i32 = "not an int";
+    x
+}

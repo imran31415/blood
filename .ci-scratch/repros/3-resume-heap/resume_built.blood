@@ -1,0 +1,18 @@
+effect M { op get(p: &str) -> String; }
+
+deep handler H for M {
+    return(x) { x }
+    op get(p) {
+        let mut t = String.from("echo:");
+        t.push_str(p);
+        resume(t)
+    }
+}
+
+fn body() -> i32 / {M} {
+    let s = perform M.get("x");
+    println_str(s.as_str());   // expected "echo:x"
+    0
+}
+
+fn main() -> i32 { with H {} handle { body() } }
