@@ -1,0 +1,14 @@
+effect M { op get() -> String; }
+
+deep handler H for M {
+    return(x) { x }
+    op get() { resume(String.from("lit")) }
+}
+
+fn body() -> i32 / {M} {
+    let s = perform M.get();
+    println_str(s.as_str());   // expected "lit"
+    0
+}
+
+fn main() -> i32 { with H {} handle { body() } }
