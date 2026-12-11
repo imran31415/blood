@@ -903,7 +903,14 @@ pub fn check_lower_result(result: &hir_lower_ctx.LowerResult, skip_modules: &Vec
             checker.resume_ty = Option.Some(return_ty);
         }
         let p2b_body_t0 = blood_clock_millis();
+        let p2b_err_before = checker.errors.len();
         check_body(&mut checker, &body_entry.body, return_ty);
+        let p2b_mi = body_entry.module_index as usize;
+        if p2b_mi < result.module_names.len() {
+            p2b_report(&checker, p2b_err_before, result.module_names[p2b_mi].as_str());
+        } else {
+            p2b_report(&checker, p2b_err_before, "?");
+        }
         let p2b_body_elapsed = blood_clock_millis() - p2b_body_t0;
         p2b_total_check_ms += p2b_body_elapsed;
         if p2b_body_elapsed > p2b_max_body_ms {
@@ -1294,6 +1301,77 @@ fn detect_hash_eq_traits(
             }
             _ => {}
         }
+    }
+}
+
+
+// SCRATCH MEASUREMENT (fork-only, never for PR): name of a TypeErrorKind.
+fn p2b_kind_name(kind: &typeck_types.TypeErrorKind) -> &str {
+    match kind {
+        &typeck_types.TypeErrorKind.TypeMismatch => "TypeMismatch",
+        &typeck_types.TypeErrorKind.CannotInfer => "CannotInfer",
+        &typeck_types.TypeErrorKind.UndefinedVariable => "UndefinedVariable",
+        &typeck_types.TypeErrorKind.UndefinedFunction => "UndefinedFunction",
+        &typeck_types.TypeErrorKind.ArityMismatch => "ArityMismatch",
+        &typeck_types.TypeErrorKind.NotCallable => "NotCallable",
+        &typeck_types.TypeErrorKind.NotIndexable => "NotIndexable",
+        &typeck_types.TypeErrorKind.NoSuchField => "NoSuchField",
+        &typeck_types.TypeErrorKind.NoSuchMethod => "NoSuchMethod",
+        &typeck_types.TypeErrorKind.CannotMutate => "CannotMutate",
+        &typeck_types.TypeErrorKind.InvalidLValue => "InvalidLValue",
+        &typeck_types.TypeErrorKind.MissingReturn => "MissingReturn",
+        &typeck_types.TypeErrorKind.TraitNotImplemented => "TraitNotImplemented",
+        &typeck_types.TypeErrorKind.UnhandledEffect => "UnhandledEffect",
+        &typeck_types.TypeErrorKind.InvalidControl => "InvalidControl",
+        &typeck_types.TypeErrorKind.BreakOutsideLoop => "BreakOutsideLoop",
+        &typeck_types.TypeErrorKind.ContinueOutsideLoop => "ContinueOutsideLoop",
+        &typeck_types.TypeErrorKind.ReturnOutsideFunction => "ReturnOutsideFunction",
+        &typeck_types.TypeErrorKind.PatternMismatch => "PatternMismatch",
+        &typeck_types.TypeErrorKind.NonExhaustive => "NonExhaustive",
+        &typeck_types.TypeErrorKind.InfiniteType => "InfiniteType",
+        &typeck_types.TypeErrorKind.InvalidCast => "InvalidCast",
+        &typeck_types.TypeErrorKind.UnreachablePattern => "UnreachablePattern",
+        &typeck_types.TypeErrorKind.LinearNotUsed => "LinearNotUsed",
+        &typeck_types.TypeErrorKind.LinearUsedMultipleTimes => "LinearUsedMultipleTimes",
+        &typeck_types.TypeErrorKind.AffineUsedMultipleTimes => "AffineUsedMultipleTimes",
+        &typeck_types.TypeErrorKind.UndeclaredEffect => "UndeclaredEffect",
+        &typeck_types.TypeErrorKind.TraitNotObjectSafe => "TraitNotObjectSafe",
+        &typeck_types.TypeErrorKind.AmbiguousDispatch => "AmbiguousDispatch",
+        &typeck_types.TypeErrorKind.DiamondConflict => "DiamondConflict",
+        &typeck_types.TypeErrorKind.TypeInstability => "TypeInstability",
+        &typeck_types.TypeErrorKind.RegionRefEscape => "RegionRefEscape",
+        &typeck_types.TypeErrorKind.LinearAtPerformSite => "LinearAtPerformSite",
+        &typeck_types.TypeErrorKind.MissingAssocType => "MissingAssocType",
+        &typeck_types.TypeErrorKind.InvalidBinaryOp => "InvalidBinaryOp",
+        &typeck_types.TypeErrorKind.InvalidUnaryOp => "InvalidUnaryOp",
+        &typeck_types.TypeErrorKind.NotAStruct => "NotAStruct",
+        &typeck_types.TypeErrorKind.MissingFieldInit => "MissingFieldInit",
+        &typeck_types.TypeErrorKind.NotATuple => "NotATuple",
+    }
+}
+
+// SCRATCH MEASUREMENT: print every error Phase 2b raised for one external body.
+fn p2b_report(checker: &typeck.TypeChecker, from: usize, module_name: &str) {
+    for ei in from..checker.errors.len() {
+        let err = &checker.errors[ei];
+        let mut line = common.make_string("[p2b-discard] ");
+        line.push_str(module_name);
+        line.push(' ');
+        common.append_u32(&mut line, err.span.line);
+        line.push(':');
+        common.append_u32(&mut line, err.span.column);
+        line.push(' ');
+        line.push_str(p2b_kind_name(&err.kind));
+        match &err.kind {
+            &typeck_types.TypeErrorKind.ArityMismatch => { line.push_str(" (KEPT by NEW-4)"); }
+            _ => {}
+        }
+        for ni in 0usize..err.notes.len() {
+            line.push_str(" | ");
+            line.push_str(err.notes[ni].message.as_str());
+        }
+        line.push('\n');
+        eprint_str(line.as_str());
     }
 }
 
