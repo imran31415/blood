@@ -1,0 +1,101 @@
+# SCRATCH workflow for fork-only verification (imran31415/blood, ci/* branches).
+# Never part of a PR. Mirrors ci.yml's selfhost chain + health.yml's corpus,
+# plus the issue repros, and never pushes anything.
+name: scratch-selfhost
+on:
+  push:
+    branches: ['ci/**']
+permissions:
+  contents: read
+env:
+  LLVM_VERSION: "18"
+  RUNTIME_A: ${{ github.workspace }}/bootstrap/libblood_runtime_blood.a
+  BLOOD_NO_PERF_ALARM: 1
+  BLOOD_EXTRA_COMPILER_FLAGS: --no-parallel
+jobs:
+  selfhost:
+    runs-on: ubuntu-24.04   # ubuntu-latest is 26.04 now; apt.llvm.org has no LLVM 18 for it
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: src/selfhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM 18
+        working-directory: ${{ github.workspace }}
+        run: |
+          wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s -- ${{ env.LLVM_VERSION }}
+          sudo apt-get install -y time
+      - name: Add swap space
+        working-directory: ${{ github.workspace }}
+        run: |
+          sudo swapoff -a; sudo rm -f /swapfile /mnt/swapfile
+          sudo fallocate -l 10G /swapfile; sudo chmod 600 /swapfile; sudo mkswap /swapfile; sudo swapon /swapfile
+      - name: Build first_gen from seed
+        run: /usr/bin/time -v ./build_selfhost.sh build first_gen 2> >(tee ../../first_gen.time >&2)
+        timeout-minutes: 40
+      - name: Rebuild + pin runtime (only if .ci-scratch/rebuild-runtime exists)
+        run: |
+          if [ -f ../../.ci-scratch/rebuild-runtime ]; then
+            ./build_selfhost.sh build blood_runtime
+            cp ../../runtime/blood-runtime/build/debug/libblood_runtime_blood.a build/libblood_runtime.a
+            cp ../../runtime/blood-runtime/build/debug/libblood_runtime_blood.a ../../bootstrap/libblood_runtime_blood.a
+            ./build_selfhost.sh build first_gen --relink
+          else echo "runtime not rebuilt"; fi
+      - name: Golden (first_gen, cold)
+        continue-on-error: true
+        run: |
+          ./build_selfhost.sh clean-cache
+          ./build_selfhost.sh test golden -q 2>&1 | tee ../../golden_first_gen.txt
+      - name: Issue repros (first_gen)
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        run: bash .ci-scratch/run_repros.sh src/selfhost/build/first_gen 2>&1 | tee repros_first_gen.txt
+      - name: Debug-info scan (only if .ci-scratch/debuginfo-scan exists)
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ -f .ci-scratch/debuginfo-scan ]; then bash .ci-scratch/debuginfo_scan.sh src/selfhost/build/first_gen 2>&1 | tee debuginfo_scan.txt; else echo skipped; fi
+      - name: Corpus (first_gen)
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        run: ./corpus/run_corpus.sh 2>&1 | tee corpus.txt
+      - name: Health
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        run: ./tools/health.sh 2>&1 | tee health.txt
+      - name: Build second_gen
+        id: sg
+        continue-on-error: true
+        run: /usr/bin/time -v ./build_selfhost.sh build second_gen 2> >(tee ../../second_gen.time >&2)
+        timeout-minutes: 40
+      - name: Golden (second_gen)
+        if: steps.sg.outcome == 'success'
+        continue-on-error: true
+        run: ./build_selfhost.sh test golden second_gen -q 2>&1 | tee ../../golden_second_gen.txt
+      - name: gate --quick (third_gen byte-compare; local runner only, nothing pushed)
+        if: steps.sg.outcome == 'success'
+        continue-on-error: true
+        run: ./build_selfhost.sh gate --quick 2>&1 | tee ../../gate_quick.txt
+        timeout-minutes: 40
+      - name: Summary
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          for f in golden_first_gen.txt debuginfo_scan.txt golden_second_gen.txt corpus.txt health.txt gate_quick.txt; do
+            echo "=== $f"; [ -f $f ] && tail -15 $f | sed 's/\x1b\[[0-9;]*m//g'; done
+          grep -h "Maximum resident" first_gen.time second_gen.time 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scratch-results
+          path: |
+            golden_*.txt
+            repros_first_gen.txt
+            debuginfo_scan.txt
+            corpus.txt
+            health.txt
+            gate_quick.txt
+            *.time
+            src/selfhost/.logs/
+          retention-days: 14

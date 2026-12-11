@@ -1,0 +1,6 @@
+mod lib;
+
+fn main() -> i32 {
+    println_int(lib.g());
+    0
+}
