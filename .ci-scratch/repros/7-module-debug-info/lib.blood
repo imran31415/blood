@@ -1,0 +1,6 @@
+module lib;
+
+pub fn g() -> i32 {
+    let y: i32 = 1;
+    y
+}

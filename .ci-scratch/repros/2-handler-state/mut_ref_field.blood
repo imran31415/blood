@@ -1,0 +1,19 @@
+struct Ctx { n: i32 }
+
+effect M { op bump() -> i32; }
+
+deep handler H for M {
+    let st: &mut Ctx
+    return(x) { x }
+    op bump() { st.n += 1; resume(st.n) }
+}
+
+fn body() -> i32 / {M} { perform M.bump() }
+
+fn main() -> i32 {
+    let mut c = Ctx { n: 1 };
+    let r: i32 = with H { st: &mut c } handle { body() };
+    println_int(r);     // expected 2
+    println_int(c.n);   // expected 2
+    0
+}
