@@ -1,0 +1,10 @@
+mod lib;
+use lib.E;
+
+fn body() -> i32 / {E} { perform lib.E.e() }
+
+fn main() -> i32 {
+    let mut c = lib.Ctx { n: 1 };
+    let p: *mut lib.Ctx = @unsafe { &mut c as *mut lib.Ctx };
+    with lib.H { ctx: p } handle { body() }
+}
